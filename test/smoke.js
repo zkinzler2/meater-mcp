@@ -1,0 +1,38 @@
+const http=require("http"),crypto=require("crypto"),A=require("assert");
+let logins=0,gets=0,empty=false;
+const mock=http.createServer((q,s)=>{let b="";q.on("data",c=>b+=c).on("end",()=>{const j=(c,o)=>{s.writeHead(c);s.end(JSON.stringify(o))};
+ if(q.url=="/login"){logins++;const o=JSON.parse(b);return o.password=="pw"?j(200,{data:{token:"t"+logins}}):j(401,{})}
+ gets++; if(q.headers.authorization=="Bearer t1")return j(401,{});
+ j(200,{data:{devices:empty?[]:[{id:"p1",temperature:{internal:54.4,ambient:120},updated_at:Date.now()/1000|0,cook:{name:"Ribeye",state:"Started",temperature:{target:57,peak:54.4},time:{elapsed:1800,remaining:-1}}}]}})})});
+mock.listen(4001,async()=>{
+ process.env.MEATER_API_BASE="http://127.0.0.1:4001";
+ const h=require("../api/index.js");const s=http.createServer(h).listen(4002);
+ const B="http://127.0.0.1:4002",f=(p,o={})=>fetch(B+p,{redirect:"manual",...o});
+ A.equal((await (await f("/")).json()).ready,false);A.equal((await f("/mcp",{method:"POST"})).status,503);
+ Object.assign(process.env,{MEATER_EMAIL:"a@b.c",MEATER_PASSWORD:"pw",ACCESS_PASSPHRASE:"test-passphrase-long"});
+ A.equal((await (await f("/")).json()).ready,true);
+ let r=await f("/mcp",{method:"POST",body:"{}"});A.equal(r.status,401);A.match(r.headers.get("www-authenticate"),/resource_metadata/);
+ const ru="https://claude.ai/api/mcp/auth_callback";
+ A.equal((await f("/register",{method:"POST",body:JSON.stringify({redirect_uris:["https://evil.com"]})})).status,400);
+ A.equal((await f("/register",{method:"POST",body:JSON.stringify({redirect_uris:[ru]})})).status,201);
+ const v=crypto.randomBytes(32).toString("base64url"),cc=crypto.createHash("sha256").update(v).digest("base64url");
+ const q={response_type:"code",client_id:"claude",redirect_uri:ru,state:'"><script>',code_challenge:cc,code_challenge_method:"S256"};
+ r=await f("/authorize?"+new URLSearchParams(q));A.equal(r.status,200);A(!(await r.text()).includes("<script>"));
+ A.equal((await f("/authorize?"+new URLSearchParams({...q,redirect_uri:"https://evil.com"}))).status,400);
+ const post=(p,o)=>f(p,{method:"POST",body:new URLSearchParams(o)});
+ A.equal((await post("/authorize",{...q,passphrase:"no"})).status,401);
+ r=await post("/authorize",{...q,passphrase:"test-passphrase-long"});A.equal(r.status,303);
+ const L=new URL(r.headers.get("location"));A.equal(L.searchParams.get("state"),q.state);const code=L.searchParams.get("code");
+ A.equal((await post("/token",{grant_type:"authorization_code",code,code_verifier:"x",redirect_uri:ru})).status,400);
+ const t=await (await post("/token",{grant_type:"authorization_code",code,code_verifier:v,redirect_uri:ru})).json();A(t.access_token);
+ A.equal((await post("/token",{grant_type:"refresh_token",refresh_token:t.access_token})).status,400);
+ A.equal((await post("/token",{grant_type:"refresh_token",refresh_token:t.refresh_token})).status,200);
+ const call=(m,tok=t.access_token)=>f("/mcp",{method:"POST",headers:{authorization:"Bearer "+tok},body:JSON.stringify(m)});
+ A.equal((await call({},t.refresh_token)).status,401);A.equal((await call({},t.access_token.slice(0,-2)+"zz")).status,401);
+ A.equal((await (await call({jsonrpc:"2.0",id:0,method:"initialize",params:{protocolVersion:"2025-06-18"}})).json()).result.protocolVersion,"2025-06-18");
+ A.equal((await call({jsonrpc:"2.0",method:"notifications/initialized"})).status,202);
+ A.equal((await (await call({jsonrpc:"2.0",id:1,method:"tools/list"})).json()).result.tools.length,1);
+ const c={jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"get_meater_status",arguments:{}}};
+ const o=JSON.parse((await (await call(c)).json()).result.content[0].text);console.log(JSON.stringify(o));
+ A.equal(o.probes[0].internal.f,130);A.equal(o.probes[0].cook.remaining_minutes,null);A.equal(logins,2);
+ await call(c);A.equal(gets,2);console.log("ALL PASS");process.exit()});
