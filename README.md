@@ -1,46 +1,80 @@
 # Claude in Your Meat
 
-An MCP server that lets Claude read your MEATER probes. Read-only, no dependencies.
+Ask Claude "how's my meat doing?" and get a live answer from your MEATER thermometer.
 
-## Deploy
+You run your own private copy, connected to your own MEATER account. It can only read your probes, not change anything.
 
-Import this repo in Vercel. Before deploying, add three environment variables:
+*Unofficial hobby project. Not made by, affiliated with or endorsed by MEATER, Apption Labs or Anthropic. Always check food safety yourself.*
 
-- MEATER_EMAIL: your MEATER account email
-- MEATER_PASSWORD: your MEATER password
-- ACCESS_PASSPHRASE: a new secret you make up, 16+ characters. Do not reuse your MEATER password.
+## What you need
 
-Never commit these values. Pushes to main deploy automatically.
+- A MEATER probe that has finished at least one cook while connected to MEATER Cloud
+- Your MEATER Cloud email and password
+- Free [GitHub](https://github.com/signup) and [Vercel](https://vercel.com/signup) accounts
+- Claude. The free plan works, but allows only one custom connector.
 
-## Cook history (optional)
+## 1. Make your own copy
 
-MEATER only reports the current reading, so the server saves readings itself while a probe is cooking.
-Cooks from before this was turned on can't be recovered. Live readings work without any of this.
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fzkinzler2%2Fmeater-mcp&project-name=claude-in-your-meat&repository-name=claude-in-your-meat&env=MEATER_EMAIL,MEATER_PASSWORD,ACCESS_PASSPHRASE&envDescription=Your%20MEATER%20login%2C%20plus%20a%20new%20passphrase%20of%2016%2B%20characters%20that%20you%20make%20up)
 
-- Storage: an Upstash Redis database from the Vercel Marketplace, connected to Production with no custom prefix.
-  It sets KV_REST_API_URL and KV_REST_API_TOKEN. Leave eviction off, or old cooks may be deleted early.
-- CRON_SECRET: a random secret of 16+ letters and numbers.
+Vercel copies the code to your GitHub account and asks for three values:
 
-Redeploy after adding them. Vercel then calls `/cron/log` every 2 minutes, on production only. This needs a Pro plan.
-Cooks are kept for 180 days. Cooks that are set up but not started are not logged.
+| Name | What to enter |
+|---|---|
+| `MEATER_EMAIL` | Your MEATER account email |
+| `MEATER_PASSWORD` | Your MEATER password |
+| `ACCESS_PASSPHRASE` | A new secret you make up, 16+ characters. Not your MEATER password. Save it, you'll need it in step 3. |
 
-## Check
+Only type these into Vercel. Never put them in the code, or send them to anyone, including whoever shared this with you.
 
-Open the project's production domain, shown in the Vercel dashboard under Domains.
-It should show `"ready": true` and a `connector_url`. If a value is missing, it is listed there.
-`"history_ready": true` means the cook history settings are present. It does not test the storage connection.
-Do not use the long one-off deployment URL. Vercel normally puts a login in front of those.
+## 2. Check it works
 
-## Connect Claude
+In Vercel, open your project and click the address under **Domains**. It should show `"ready": true` and a `connector_url`.
+If a value is missing, it is listed there.
 
-Remove the old MEATER connector, then add a custom connector with the `connector_url` (ends in /mcp).
-Leave any OAuth client fields empty. Enter your ACCESS_PASSPHRASE on the page that opens.
+Use that short address, not the long one for a single deployment. Vercel puts a login in front of those.
 
-## Notes
+## 3. Connect Claude
 
-- After changing an environment variable, redeploy in Vercel.
-- Changing the passphrase or MEATER password disconnects Claude until you reconnect.
-- Probes appear only while active and connected through the MEATER app or Block to MEATER Cloud.
-- Run the tests with `node test/smoke.js`. They use a fake MEATER API and fake storage.
-- Logger results are in the Vercel logs for `/cron/log`, for example `cron/log {"saved":1,"unchanged":0,"skipped":0}`.
-- To stop logging, disable cron jobs for the project in Vercel. Saved cooks stay readable.
+1. Open [Claude's connectors page](https://claude.ai/settings/connectors) and add a custom connector.
+2. Paste your `connector_url` (it ends in `/mcp`). Leave any OAuth fields empty.
+3. Connect, check that the page is on your own Vercel address, and enter your `ACCESS_PASSPHRASE`.
+4. Start a cook, open a new chat and ask **how's my meat doing?**
+
+## If something's wrong
+
+- **No probes visible:** the probe must be out of its charger and connected to the MEATER app or Block, which must be connected to MEATER Cloud. It can take a few minutes to appear.
+- **MEATER rejected the login:** fix `MEATER_EMAIL` or `MEATER_PASSWORD` in Vercel, then redeploy.
+- **You changed a setting and nothing happened:** settings only apply after a redeploy.
+- **Claude got disconnected:** changing the passphrase or MEATER password signs Claude out. Connect again.
+
+## Cook history (optional, needs a paid Vercel plan)
+
+MEATER only reports the current reading. With this set up, the server saves a reading every 2 minutes during a cook,
+so you can ask Claude for the full temperature curve. Cooks from before you set it up can't be recovered.
+
+It needs Vercel Pro, because free accounts can only run scheduled jobs once a day.
+**On a free account, skip this section:** adding these settings makes the next deployment fail. Removing them fixes it.
+
+1. In your Vercel project, open **Storage** and create an **Upstash Redis** database. The Free plan is enough. Leave eviction off,
+   or old cooks may be deleted early. Connect it to **Production** only, with no custom prefix.
+2. Add an environment variable called `CRON_SECRET`: a random secret of 16+ letters and numbers.
+3. Redeploy. Your project's address should now show `"history_ready": true`.
+4. Refresh or reconnect the connector in Claude, then ask **show me my cook history**.
+
+Cooks are kept for 180 days. Cooks that are set up but not started are not saved.
+To check it, look in the Vercel logs for `cron/log {"saved":1,...}`. To stop it, disable cron jobs in Vercel. Saved cooks stay readable.
+
+## Privacy
+
+- Your MEATER login stays in your own Vercel project and is only sent to MEATER.
+- Anyone with your address **and** passphrase can see your probes and cook history, so treat the passphrase like a password.
+- To lock everyone out, change `ACCESS_PASSPHRASE` and redeploy.
+
+## For developers
+
+One Vercel function in `api/index.js`, with no dependencies. `vercel.mjs` only schedules the logger when cook history is set up.
+Run the tests with `node test/smoke.js`. They use a fake MEATER API and fake storage, so they need no account.
+Your copy does not update itself when this repo changes.
+
+[MIT licence](LICENSE)

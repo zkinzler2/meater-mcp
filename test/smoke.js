@@ -153,4 +153,10 @@ mock.listen(4001,async()=>{
  x=await cron(undefined,{},"http://127.0.0.1:4005");A.equal(x.status,502);A.match(x.message,/MEATER rejected/);process.env.MEATER_PASSWORD="pw";
  A(logged.length>400);for(const secret of [SECRET,TOKEN,"wrong-token","test-passphrase-long","internal"+'"'])A(!logged.join("\n").includes(secret));
  step("MEATER errors reported, no secrets logged");
+ // The schedule is only deployed once both history settings exist, so free Vercel accounts can deploy.
+ const names=["CRON_SECRET","KV_REST_API_URL","KV_REST_API_TOKEN","UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"];let v2=0;
+ const config=async(on)=>{for(const k of names)delete process.env[k];for(const k of on)process.env[k]="x";return (await import("../vercel.mjs?"+v2++)).config};
+ for(const on of [[],["CRON_SECRET"],["KV_REST_API_URL","KV_REST_API_TOKEN"],["CRON_SECRET","KV_REST_API_URL"]]){const c=await config(on);A.equal(c.crons,undefined);A.equal(c.rewrites.length,1)}
+ for(const on of [names.slice(0,3),["CRON_SECRET",...names.slice(3)]])A.deepEqual((await config(on)).crons,[{path:"/cron/log",schedule:"*/2 * * * *"}]);
+ step("logger scheduled only when history is set up");
  console.log("ALL PASS");process.exit()});
