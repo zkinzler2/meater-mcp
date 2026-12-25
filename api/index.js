@@ -102,7 +102,7 @@ async function rpc(m) {
     return ok({
       protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[0],
       capabilities: { tools: {} },
-      serverInfo: { name: "meater", title: "MEATER", version: "1.0.0" },
+      serverInfo: { name: "claude-in-your-meat", title: "Claude in Your Meat", version: "1.0.0" },
     });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: [TOOL] });
@@ -135,9 +135,9 @@ function page(p, error) {
   const hidden = ["response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method"]
     .map((k) => `<input type="hidden" name="${k}" value="${esc(p.get(k))}">`).join("");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Connect MEATER to Claude</title><style>body{font:16px system-ui;max-width:22rem;margin:15vh auto;padding:0 1rem}
+<title>Claude in Your Meat</title><style>body{font:16px system-ui;max-width:22rem;margin:15vh auto;padding:0 1rem}
 input,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin-top:.6rem}.e{color:#b00020}</style>
-<h1>Connect MEATER</h1><p>Enter the ACCESS_PASSPHRASE you set in Vercel. This is not your MEATER password.</p>
+<h1>Claude in Your Meat</h1><p>Enter the ACCESS_PASSPHRASE you set in Vercel. This is not your MEATER password.</p>
 ${error ? `<p class="e" role="alert">${esc(error)}</p>` : ""}
 <form method="post" action="/authorize">${hidden}<label>Access passphrase
 <input type="password" name="passphrase" autocomplete="off" required autofocus></label><button>Allow Claude to read my probes</button></form></html>`;
@@ -168,7 +168,7 @@ module.exports = async (req, res) => {
       });
     if (path === "/") {
       const m = missing();
-      return send(200, { service: "meater-mcp", ready: !m.length, missing: m, connector_url: base + "/mcp" });
+      return send(200, { service: "claude-in-your-meat", ready: !m.length, missing: m, connector_url: base + "/mcp" });
     }
     if (!["/register", "/authorize", "/token", "/mcp"].includes(path)) return send(404, { error: "not_found" });
     if (missing().length) return send(503, { error: "not_configured", missing: missing() });

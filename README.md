@@ -1,6 +1,6 @@
-# MEATER MCP server
+# Claude in Your Meat
 
-Lets Claude read your MEATER probes. Read-only, no dependencies.
+An MCP server that lets Claude read your MEATER probes. Read-only, no dependencies.
 
 ## Deploy
 
